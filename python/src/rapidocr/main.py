@@ -257,9 +257,8 @@ class RapidOCR:
         infos = []
         for txt, (steps, crop_w, crop_h, max_wh, cols, probs) in zip(txts, chars):
             if steps <= 0 and txt:
-                # No per-character record for this line (a lite-model line
-                # whose tokens do not map 1:1 onto its text): spread the
-                # characters evenly over the line, 4 steps each.
+                # No per-character record for this line: spread the characters
+                # evenly over the line, 4 steps each.
                 steps, crop_w, crop_h = 4 * len(txt), max(crop_w, 1), max(crop_h, 1)
                 cols = [4 * k + 1 for k in range(len(txt))]
                 probs = [1.0] * len(txt)
@@ -354,8 +353,8 @@ class RapidOCR:
                 )
 
     def _is_lite(self) -> bool:
-        # Lite needs both sections (unchanged rule); a half-lite config keeps its previous behavior.
-        return all(str(_enum_value(self.cfg[s].get("model_type", ""))).lower() == "lite" for s in ("Det", "Rec"))
+        # Any section set to lite is rejected: the bundled Indra models are gone.
+        return any(str(_enum_value(self.cfg[s].get("model_type", ""))).lower() == "lite" for s in ("Det", "Rec"))
 
     def _ensure_engine(self, need_cls: bool = False) -> _native.NativeOCR:
         if self._engine is not None and (not need_cls or self._engine_has_cls):

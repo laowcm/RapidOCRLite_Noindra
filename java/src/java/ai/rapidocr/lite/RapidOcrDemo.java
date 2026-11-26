@@ -13,7 +13,7 @@ import java.util.List;
  * Runnable demo packaged as the jar's Main-Class.
  *
  * <pre>
- * java -jar rapidocrlite-java-5.0.0a16.jar [--lite <dir> | --ppocr <det> <rec> <dict>]
+ * java -jar rapidocrlite-java-5.0.0a16.jar --ppocr <det> <rec> <dict>
  *                                          [--cpu] [image-or-url ...]
  * </pre>
  *
@@ -28,7 +28,6 @@ public final class RapidOcrDemo {
     }
 
     public static void main(String[] args) throws Exception {
-        String liteDir = null;
         String det = null;
         String rec = null;
         String dict = null;
@@ -39,9 +38,7 @@ public final class RapidOcrDemo {
 
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
-            if ("--lite".equals(a) && i + 1 < args.length) {
-                liteDir = args[++i];
-            } else if ("--ppocr".equals(a) && i + 3 < args.length) {
+            if ("--ppocr".equals(a) && i + 3 < args.length) {
                 det = args[++i];
                 rec = args[++i];
                 dict = args[++i];
@@ -62,15 +59,13 @@ public final class RapidOcrDemo {
         if (cpuInfo) {
             OUT.println("engine cpu info: " + RapidOcr.cpuInfo());
         }
-        if (liteDir == null && det == null && images.isEmpty() && !cpuInfo) {
+        if (det == null && images.isEmpty() && !cpuInfo) {
             usage();
             return;
         }
 
         RapidOcr ocr;
-        if (liteDir != null) {
-            ocr = RapidOcr.forLite(liteDir);
-        } else if (det != null) {
+        if (det != null) {
             ocr = RapidOcr.forPPOCR(det, rec, dict);
         } else {
             usage();
@@ -183,9 +178,8 @@ public final class RapidOcrDemo {
 
     private static void usage() {
         OUT.println("usage: java -jar rapidocrlite-java.jar "
-                + "[--lite <modelDir> | --ppocr <det.onnx> <rec.onnx> <dict.txt>] "
+                + "--ppocr <det.onnx> <rec.onnx> <dict.txt> "
                 + "[--cpu] [--words] [--words-json out.json] [image-or-url ...]");
-        OUT.println("  --lite <dir>    Indra lite model directory (contains meta.json)");
         OUT.println("  --ppocr ...     PP-OCRv6 det/rec onnx + dictionary");
         OUT.println("  --cpu           print engine CPU info and exit");
         OUT.println("  --words         also print each line's word boxes (return_word_box)");
