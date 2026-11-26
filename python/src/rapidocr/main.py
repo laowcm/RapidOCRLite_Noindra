@@ -75,7 +75,6 @@ class RapidOCR:
         self.text_rec = None
         self.load_img = LoadImage()
         self._engine: Optional[_native.NativeOCR] = None
-        self._warned_cls = False
         self._warned_word_backend = False
         self._engine_has_cls = False
         self._check_engine_choice()
@@ -139,13 +138,7 @@ class RapidOCR:
             box_thresh=box_thresh,
             unclip_ratio=unclip_ratio,
         )
-        lite = self._is_lite()
         use_cls = bool(self.use_cls)
-        if use_cls and lite:
-            if not self._warned_cls:
-                logger.warning("use_cls is ignored by the lite (Indra) model: it has no orientation classifier")
-                self._warned_cls = True
-            use_cls = False
         if not self.use_det and not self.use_rec and not use_cls:
             raise RapidOCRError("use_det, use_cls and use_rec cannot all be False")
 
@@ -153,13 +146,8 @@ class RapidOCR:
         original = self.load_img(img_content)
         # main pads short pages only in detect_and_crop, so use_det=False
         # gets the bounded resize alone.
-        if lite:  # Indra resizes internally (long side 1024, adaptive)
-            prepared, ratio_w, ratio_h, pad_top = original, 1.0, 1.0, 0
-        else:
-            prepared, ratio_w, ratio_h, pad_top = _prepare_image(self, original, pad=self.use_det)
+        prepared, ratio_w, ratio_h, pad_top = _prepare_image(self, original, pad=self.use_det)
         engine = self._ensure_engine(need_cls=use_cls)
-        if lite:
-            return self._call_lite(engine, original, prepared, ratio_w, ratio_h, pad_top, started)
         cls_bit = _native.RPOCR_TASK_CLS if use_cls else 0
         labels = [str(x) for x in (self.cfg.Cls.get("label_list") or ["0", "180"])]
         cls_thresh = float(self.cfg.Cls.get("cls_thresh", 0.9))
@@ -341,64 +329,6 @@ class RapidOCR:
             elapse_list=[None, None, elapsed],
         )
 
-    def _call_lite(self, engine, original, prepared, ratio_w, ratio_h, pad_top, started):
-        if not self.use_det and not self.use_rec:
-            raise RapidOCRError("the lite model has no orientation classifier; use_det or use_rec must be True")
-        det_threshold = float(self.cfg.Det.get("thresh", 0.3))
-        box_threshold = float(self.cfg.Det.get("box_thresh", 0.5))
-        unclip = float(self.cfg.Det.get("unclip_ratio", 1.6))
-        engine.set_det_thresholds(det_threshold, box_threshold, unclip)
-        if not self.use_rec:
-            boxes, _, scores = engine.run(prepared, _native.RPOCR_TASK_DET)
-            elapsed = time.perf_counter() - started
-            if not boxes:
-                return TextDetOutput()
-            ori_h, ori_w = original.shape[:2]
-            mapped = map_boxes_to_original(np.asarray(boxes, dtype=np.float32), ratio_w, ratio_h, pad_top, ori_w, ori_h)
-            return TextDetOutput(img=original, boxes=mapped, scores=list(scores), elapse=elapsed)
-        want_words = bool(self.return_word_box) and engine.has_chars()
-        chars = [] if want_words else None
-        if not self.use_det:
-            if want_words:
-                _, txts, scores, _ = engine.run_ex(prepared, _native.RPOCR_TASK_REC, chars)
-            else:
-                _, txts, scores = engine.run(prepared, _native.RPOCR_TASK_REC)
-            elapsed = time.perf_counter() - started
-            word_results = tuple((t, s, None) for t, s in zip(txts, scores))
-            if want_words:
-                infos = self._word_infos(txts, chars)
-                if infos is not None:
-                    word_results = tuple(infos)
-            return TextRecOutput(
-                imgs=[original],
-                txts=tuple(txts),
-                scores=tuple(scores),
-                word_results=word_results,
-                elapse=elapsed,
-            )
-        if want_words:
-            boxes, txts, scores, _ = engine.run_ex(
-                prepared, _native.RPOCR_TASK_DET | _native.RPOCR_TASK_REC, chars
-            )
-            return self._word_box_output(
-                original, boxes, txts, scores, chars, ratio_w, ratio_h, pad_top, started
-            )
-        boxes, txts, scores = engine.recognize(prepared)
-        kept_boxes, kept_txts, kept_scores = filter_by_score(boxes, txts, scores, self.text_score)
-        elapsed = time.perf_counter() - started
-        if len(kept_txts) == 0:
-            return RapidOCROutput()
-        ori_h, ori_w = original.shape[:2]
-        kept_boxes = map_boxes_to_original(kept_boxes, ratio_w, ratio_h, pad_top, ori_w, ori_h)
-        return RapidOCROutput(
-            img=original,
-            boxes=kept_boxes,
-            txts=kept_txts,
-            scores=kept_scores,
-            word_results=(),
-            elapse_list=[None, None, elapsed],
-        )
-
     def _cls_settings(self):
         """main's TextClassifier geometry for Cls.ocr_version (CLS_SHAPE_BY_OCR_VERSION)."""
 
@@ -428,7 +358,7 @@ class RapidOCR:
         return all(str(_enum_value(self.cfg[s].get("model_type", ""))).lower() == "lite" for s in ("Det", "Rec"))
 
     def _ensure_engine(self, need_cls: bool = False) -> _native.NativeOCR:
-        if self._engine is not None and (not need_cls or self._engine_has_cls or self._is_lite()):
+        if self._engine is not None and (not need_cls or self._engine_has_cls):
             return self._engine
         if self._engine is not None:
             # use_cls was turned on after construction without a classifier:
@@ -436,15 +366,10 @@ class RapidOCR:
             self._engine.close()
             self._engine = None
         if self._is_lite():
-            # Det/Rec model_type="lite": bundled Indra OCR weights (models/lite), run by the
-            # native C++ engine with rpocr_options.model_type = RPOCR_MODEL_LITE.
-            from ._indra_lite import IndraLiteEngine, bundled_model_dir
-            th = int(self.cfg.EngineConfig.onnxruntime.get("intra_op_num_threads", -1) or -1)
-            if th <= 0:
-                import os
-                th = int(os.environ.get("PPOCR_BENCH_THREADS", 0)) or min(4, os.cpu_count() or 1)
-            self._engine = IndraLiteEngine(bundled_model_dir(self.cfg), threads=th)
-            return self._engine
+            raise RapidOCRError(
+                "model_type='lite' (the bundled Indra models) was removed from this fork; "
+                "use PP-OCRv6 with Det/Rec model_type tiny, small or medium"
+            )
         det, rec, dictionary = _resolve_models(self.cfg)
         want_cls = bool(need_cls or self.use_cls)
         cls_model = _resolve_cls_model(self.cfg) if want_cls else None

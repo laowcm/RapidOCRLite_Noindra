@@ -11,7 +11,8 @@ package ai.rapidocr.lite;
  *         .detLimitSideLen(960)
  *         .recParallelism(4)
  *         .build();
- * RapidOcr ocr = RapidOcr.forLite("models/lite", opts);
+ * RapidOcr ocr = RapidOcr.forPPOCR("models/det.onnx", "models/rec.onnx",
+ *         "models/dict.txt", opts);
  * }</pre>
  */
 public final class OcrOptions {

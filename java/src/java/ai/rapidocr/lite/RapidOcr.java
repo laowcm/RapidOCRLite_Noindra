@@ -31,12 +31,8 @@ import javax.imageio.ImageIO;
  *     }
  * }
  *
- * // Indra lite: a directory containing meta.json
- * try (RapidOcr ocr = RapidOcr.forLite("models/lite")) {
- *     for (TextLine line : ocr.recognize(new URL("https://.../doc.jpg"))) {
- *         System.out.println(line.confidence() + " " + line.text());
- *     }
- * }
+ * // Indra lite is not available: the model and its weights were removed.
+ * // Use forPPOCR with PP-OCRv6 ONNX files.
  * }</pre>
  *
  * Pixel contract: {@code recognize} converts images to packed RGB
@@ -71,12 +67,12 @@ public final class RapidOcr implements AutoCloseable {
         return create(nativeCreatePPOCR(detOnnx, recOnnx, dictTxt, options.nativeArgs()));
     }
 
-    /** Indra lite engine: pass the model directory (contains meta.json). */
+    /** Reserved lite entry point: the Indra lite model was removed from this fork, so this throws. */
     public static RapidOcr forLite(String modelDir) {
         return create(nativeCreateLite(modelDir));
     }
 
-    /** Indra lite engine with tunables. */
+    /** Reserved lite entry point: the Indra lite model was removed from this fork, so this throws. */
     public static RapidOcr forLite(String modelDir, OcrOptions options) {
         Objects.requireNonNull(options, "options");
         return create(nativeCreateLite(modelDir, options.nativeArgs()));

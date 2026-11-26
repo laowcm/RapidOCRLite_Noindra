@@ -49,7 +49,7 @@ JSON is a list with one object per image (or PDF page):
 - A failed input gives `{"source": ..., "error": "..."}`; exit code 1 if any input failed.
 - Logs and download progress go to stderr; stdout holds only the result.
 
-Useful options: `--format text|markdown|json`, `--model-type tiny|small|medium|lite`
+Useful options: `--format text|markdown|json`, `--model-type tiny|small|medium`
 (default `small`; `tiny` is fastest, `medium` most accurate), `--no-cls` (skip the
 0/180 line-orientation classifier for upright text), `--text-score 0.5`,
 `--backend vulkan|metal` (GPU, falls back to CPU), `-r` (recurse into folders).
