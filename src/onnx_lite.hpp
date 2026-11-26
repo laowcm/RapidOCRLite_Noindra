@@ -40,7 +40,7 @@ class OnnxLite {
   // `backend` is an execution policy, not an ONNX feature. Only verified
   // elementwise Vulkan segments may be selected by hybrid; every other node
   // continues through the portable CPU executor.
-  // Empty executor (no model); used by an engine that runs the Indra lite pipeline instead.
+  // Empty executor (no model); the orientation classifier attaches a model later.
   OnnxLite() = default;
   explicit OnnxLite(const std::string& file, Backend backend = Backend::cpu_only);
   // Inputs are passed by value so call sites can transfer their activation
