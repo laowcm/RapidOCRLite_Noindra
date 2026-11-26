@@ -146,9 +146,9 @@ pip install ./python
 | --- | --- |
 | ONNX Runtime, OpenVINO, Paddle, PyTorch, TensorRT, MNN | built-in PP-OCRv6 interpreter only (`EngineType.ONNXRUNTIME` or `EngineType.PPOCR_CPP`) |
 | PP-OCRv4 and v5 model zoo | PP-OCRv6 ONNX detector + recognizer |
-| angle classifier (`use_cls=True` by default) | same: on by default, PP-OCRv4 `ch_ppocr_mobile_v2.0_cls_mobile` (or PP-OCRv5 PP-LCNet via `Cls.ocr_version` / `Cls.model_type`), main's preprocessing incl. #748; CPU/hybrid/Metal/Vulkan GPU-only (not its legacy device route, not lite) |
+| angle classifier (`use_cls=True` by default) | same: on by default, PP-OCRv4 `ch_ppocr_mobile_v2.0_cls_mobile` (or PP-OCRv5 PP-LCNet via `Cls.ocr_version` / `Cls.model_type`), main's preprocessing incl. #748; CPU/hybrid/Metal/Vulkan GPU-only (not its legacy device route) |
 | `use_det=False` / `use_rec=False` | supported (`TextRecOutput` / `TextDetOutput`, `TextClsOutput` with only `use_cls`); all three False raises `RapidOCRError`; C ABI `rpocr_run` with `RPOCR_TASK_DET` / `RPOCR_TASK_REC` |
-| word and character boxes | `return_word_box` / `return_single_char_box` give main's `word_results` (`(word, conf, box)` per line; one entry per character with `return_single_char_box`; `use_det=False` returns main's `WordInfo`). Same words and integer boxes as main on its word-box test pages and the SWHL sets (see `tools/word_parity`). Every backend computes them the same way (per-character CTC step and probability plus the crop geometry): CPU, hybrid, Metal and the strict Vulkan GPU-only graph match main (GPU backends checked to equal CPU exactly); the lite model (its own recognizer) is checked against CPU (see docs/API.md). `vis()` does not draw them. |
+| word and character boxes | `return_word_box` / `return_single_char_box` give main's `word_results` (`(word, conf, box)` per line; one entry per character with `return_single_char_box`; `use_det=False` returns main's `WordInfo`). Same words and integer boxes as main on its word-box test pages and the SWHL sets (see `tools/word_parity`). Every backend computes them the same way (per-character CTC step and probability plus the crop geometry): CPU, hybrid, Metal and the strict Vulkan GPU-only graph match main (GPU backends checked to equal CPU exactly). `vis()` does not draw them. |
 | `elapse_list` is `[det, cls, rec]` | `[None, None, total]` because the native call is one timed region |
 | OpenCV drawing in `vis` | Pillow polygons |
 
@@ -184,7 +184,7 @@ line's batch), `crop_width` x `crop_height` (the rotated line crop) and
 rec_steps * crop_width / crop_height / rec_max_wh_ratio`). The arrays are
 owned by the result and released by `rpocr_result_free`; `rpocr_text_box`
 and `rpocr_options` are unchanged. `rec_steps == 0` means the line has no
-record (detection-only, blank lite lines). C++: `Result::{char_cols,
+record (detection-only, blank lines). C++: `Result::{char_cols,
 char_probs, rec_steps, crop_width, crop_height, rec_max_wh_ratio}`.
 
 The boxes themselves: `rpocr_result_words(result, i, single_char, &words)`
@@ -217,12 +217,6 @@ of each kept CTC character plus the crop geometry.
   engine reports the rotated crop size the CPU path would cut and scales
   `rec_max_wh_ratio` so `line_txt_len` is the line's share of the CTC steps;
   texts match CPU but word edges can move by a few CTC columns.
-- Lite model (`model_type=lite`): Indra's recognizer reports each token's
-  centre. The line box is the crop and one CTC step is one recognizer
-  stride, so `line_txt_len == rec_steps`. There is no main counterpart, so
-  CI checks the geometry (`check_words_sane.py`) and the C/Python agreement.
-  A line whose tokens do not map one to one onto its text falls back to
-  evenly spaced characters in Python and has no C boxes.
 
 ### Recognition batch order (native `np.argsort`)
 
@@ -289,7 +283,7 @@ kernels and ISA dispatch as det/rec, so AVX-512, AVX2, NEON, LSX/LASX and
 scalar give the same labels. On Metal it runs on the CPU between the
 GPU detector and recognizer. The strict GPU-only (Vulkan) graph classifies
 the same way; only its legacy device route (`PPOCR_VULKAN_DEVICE_FRONTEND=1`)
-does not (one stderr note); `model_type = lite` ignores it. The
+does not (one stderr note). The
 opt-in hybrid whole-GPU graph (`PPOCR_ENABLE_HYBRID_GPU_GRAPH`) is skipped
 while classification is on so the CPU crops can be turned.
 
@@ -352,13 +346,13 @@ reclaims the device.
 
 | value | behavior |
 |---|---|
-| `RPOCR_MODEL_AUTO` (0, default) | `det_model` naming a folder that contains `meta.json` loads the lite (Indra) model; anything else loads PP-OCR as before. |
-| `RPOCR_MODEL_PPOCR` (1) | PP-OCR ONNX files required; a lite folder is an error (`RPOCR_ERR_MODEL`). |
-| `RPOCR_MODEL_LITE` (2) | `det_model` must be a lite folder (else error); `rec_model` / `dictionary` may be NULL and are ignored. |
+| `RPOCR_MODEL_AUTO` (0, default) | loads PP-OCR (same as `RPOCR_MODEL_PPOCR`). |
+| `RPOCR_MODEL_PPOCR` (1) | PP-OCR ONNX det/rec files required. |
+| `RPOCR_MODEL_LITE` (2) | reserved: the Indra lite model and its weights were removed from this fork; returns `RPOCR_ERR_UNSUPPORTED`, as does a `det_model` folder containing `meta.json`. |
 
 Other values give `RPOCR_ERR_INVALID_ARGUMENT`. The field is read only when `struct_size` covers it, so
 binaries built against an older header (smaller `struct_size`) get AUTO. The exported
 `rpocr_options_init` symbol writes only the old layout (safe for old binaries); the header maps
 `rpocr_options_init(o)` to `rpocr_options_init_ex(o, sizeof *o)`. C++: `rpocr::Options::model_type`
-(`rpocr::ModelType::{auto_detect, ppocr, lite}`); mismatches throw. Python: `Det/Rec model_type: lite`
-sets `RPOCR_MODEL_LITE` (both sections must agree), other configs set `RPOCR_MODEL_PPOCR`.
+(`rpocr::ModelType::{auto_detect, ppocr, lite}`); lite throws. Python:
+`Det/Rec model_type: lite` raises `RapidOCRError`; other configs use PP-OCR.
