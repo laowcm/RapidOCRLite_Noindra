@@ -150,13 +150,9 @@ jobs:
             -DPPOCR_BUILD_TESTS=ON \
             -DPPOCR_ENABLE_VULKAN=OFF \
             -DPPOCR_ENABLE_METAL=OFF
-          cmake --build build-test -j"$(nproc 2>/dev/null || echo 4)" --target ppocr_lite_c_test ppocr_model_type_test ppocr_c_api_smoke
+          cmake --build build-test -j"$(nproc 2>/dev/null || echo 4)" --target ppocr_model_type_test ppocr_c_api_smoke
           export PATH="$PWD/build-test:$PATH"
-          (cd build-test && ctest -R "lite_regress|model_type|c_api_smoke" --output-on-failure)
-          # timing on the regression crop (not compared)
-          printf 'crop %s\n' "$(cygpath -m "$PWD")/tests/data/lite_crop.ppm" > crop.list
-          for t in 1 4; do ./build-test/ppocr_lite_c_test python/src/rapidocr/models/lite crop.list $t lite_t$t.json | tail -1; done
-          PPOCR_FORCE_ISA=scalar ./build-test/ppocr_lite_c_test python/src/rapidocr/models/lite crop.list 4 lite_scalar.json | tail -1
+          (cd build-test && ctest -R "model_type|c_api_smoke" --output-on-failure)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -218,13 +214,9 @@ jobs:
             -DPPOCR_BUILD_TESTS=ON \
             -DPPOCR_ENABLE_VULKAN=OFF \
             -DPPOCR_ENABLE_METAL=OFF
-          cmake --build build-test -j"$(nproc 2>/dev/null || echo 4)" --target ppocr_lite_c_test ppocr_model_type_test ppocr_c_api_smoke
+          cmake --build build-test -j"$(nproc 2>/dev/null || echo 4)" --target ppocr_model_type_test ppocr_c_api_smoke
           export PATH="$PWD/build-test:$PATH"
-          (cd build-test && ctest -R "lite_regress|model_type|c_api_smoke" --output-on-failure)
-          # timing on the regression crop (not compared)
-          printf 'crop %s\n' "$(cygpath -m "$PWD")/tests/data/lite_crop.ppm" > crop.list
-          for t in 1 4; do ./build-test/ppocr_lite_c_test python/src/rapidocr/models/lite crop.list $t lite_t$t.json | tail -1; done
-          PPOCR_FORCE_ISA=scalar ./build-test/ppocr_lite_c_test python/src/rapidocr/models/lite crop.list 4 lite_scalar.json | tail -1
+          (cd build-test && ctest -R "model_type|c_api_smoke" --output-on-failure)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -1065,10 +1057,6 @@ jobs:
           python -m pip install wheelhouse/*cp312-cp312-win_amd64.whl
           PPOCR_CHECK_ISAS=avx512 PPOCR_CHECK_TEXTS_ONLY=1 PPOCR_CHECK_REPS=0 PYTHONIOENCODING=utf-8 \
             ./sde/sde.exe -spr -- python python/tests/ci_wheel_check.py
-          # MSVC AVX-512 float kernels + VNNI int8 on the README samples, same references as Linux
-          python -m pip install pillow
-          PPOCR_FORCE_ISA=avx512 LITE_REPS=0 PYTHONIOENCODING=utf-8 \
-            ./sde/sde.exe -spr -- python python/tests/ci_lite_examples_check.py
 
       - uses: actions/upload-artifact@v4
         with:
@@ -1331,7 +1319,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pages="python/tests/data/hello.png $(ls docs/lite_examples/images/*.png | grep -v -e _redraw -e _boxes)"
+          pages="python/tests/data/hello.png python/tests/data/page_mixed.png python/tests/data/page_zh.png"
           mkdir -p /tmp/wpages
           for f in text_vertical_words.png issue_170.png ch_doc_server.png short.png; do
             curl -fsSL -o "/tmp/wpages/$f" \
@@ -1469,7 +1457,7 @@ jobs:
           # NumPy's scalar argsort, the order LoongArch uses: same batches, same word boxes
           PPOCR_ARGSORT_ISA=scalar java -Dsun.stdout.encoding=UTF-8 -jar java/dist/rapidocrlite-java-*.jar --words \
             --ppocr ci-models/PP-OCRv6_det_tiny.onnx ci-models/PP-OCRv6_rec_tiny.onnx \
-            ci-models/ppocrv6_tiny_dict.txt docs/lite_examples/images/ch_en_num.jpg | tee ocr-x86_64.txt
+            ci-models/ppocrv6_tiny_dict.txt python/tests/data/ch_en_num.jpg | tee ocr-x86_64.txt
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: loong64
@@ -1488,7 +1476,7 @@ jobs:
               java -version
               java -Dsun.stdout.encoding=UTF-8 -jar java/dist/rapidocrlite-java-*.jar --cpu --words \
                 --ppocr ci-models/PP-OCRv6_det_tiny.onnx ci-models/PP-OCRv6_rec_tiny.onnx \
-                ci-models/ppocrv6_tiny_dict.txt docs/lite_examples/images/ch_en_num.jpg' | tee ocr-loongarch64.txt
+                ci-models/ppocrv6_tiny_dict.txt python/tests/data/ch_en_num.jpg' | tee ocr-loongarch64.txt
           grep -q "isa=lasx" ocr-loongarch64.txt
           # text lines + line count must match exactly (timing differs)
           grep '^  \[' ocr-x86_64.txt > a.txt

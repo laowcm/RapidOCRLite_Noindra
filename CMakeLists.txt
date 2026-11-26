@@ -435,6 +435,14 @@ if(PPOCR_BUILD_TESTS)
   endif()
   enable_testing()
   add_test(NAME c_api_smoke COMMAND ppocr_c_api_smoke)
+  if(TARGET ppocr_model_type_test AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ci-models/PP-OCRv6_det_tiny.onnx")
+    add_test(NAME model_type COMMAND ppocr_model_type_test
+      "${CMAKE_CURRENT_SOURCE_DIR}/ci-models/PP-OCRv6_det_tiny.onnx"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ci-models/PP-OCRv6_rec_tiny.onnx"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ci-models/ppocrv6_tiny_dict.txt"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/model_type.ppm"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/meta_reject")
+  endif()
   if(NOT MSVC AND PPOCR_CPU MATCHES "x86_64|amd64|x64|i[3-6]86")
     add_test(NAME isa_encoding
         COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_isa_encoding.sh

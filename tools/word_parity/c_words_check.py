@@ -7,8 +7,8 @@ order, word texts = line text without spaces).
 
   c_words_check.py [--param KEY=VALUE ...] [--extra DIR ...] [--limit-det N] [--no-datasets]
 
---param sets RapidOCR params (e.g. EngineConfig.ppocr_cpp.backend=gpu,
-Det.model_type=lite Rec.model_type=lite). Exit 1 on any difference.
+--param sets RapidOCR params (e.g. EngineConfig.ppocr_cpp.backend=gpu).
+Exit 1 on any difference.
 """
 import argparse
 from pathlib import Path
@@ -58,10 +58,7 @@ for name, src in images():
         backend_shown = True
         note = getattr(engine, "backend_note", lambda: "")()
         print(f"{a.label} engine backend {engine.active_backend()} {note}")
-    if eng._is_lite():
-        prepared = original
-    else:
-        prepared = _prepare_image(eng, original, pad=True)[0]
+    prepared = _prepare_image(eng, original, pad=True)[0]
     chars, cw = [], []
     from rapidocr import _native
 
