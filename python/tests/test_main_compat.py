@@ -34,7 +34,7 @@ from rapidocr.utils.load_image import LoadImage, MemoryImage
 from rapidocr.utils.parse_parameters import ParseParams
 
 REMAINING_INCOMPATIBILITIES = (
-    "use_cls runs on the CPU/hybrid/Metal paths only; the strict Vulkan GPU-only graph and the lite model skip it",
+    "use_cls runs on the CPU/hybrid/Metal paths only; the strict Vulkan GPU-only graph skips it",
     "use_det=False and use_rec=False together raise RapidOCRError",
     "PP-OCRv4 and PP-OCRv5 model versions raise NotImplementedError",
     "EngineType other than ONNXRUNTIME and PPOCR_CPP raises NotImplementedError",

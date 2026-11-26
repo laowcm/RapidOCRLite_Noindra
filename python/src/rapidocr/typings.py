@@ -71,7 +71,7 @@ class ModelType(Enum):
     TINY = "tiny"
     SMALL = "small"
     MEDIUM = "medium"
-    LITE = "lite"  # bundled Indra OCR models (models/lite, OpenRAIL-M weights)
+    LITE = "lite"  # reserved: the bundled Indra models were removed from this fork
 
 
 class TaskType(Enum):

@@ -137,25 +137,13 @@ jobs:
             /tmp/main/bin/python tools/word_parity/compare_words.py parity/main.json parity/lite.json --strict --max-word-diffs 4 --det-1px-pages 2
           fi
 
-      - name: Engine word boxes (C / C++ / Java) vs the Python port, CPU and lite model
+      - name: Engine word boxes (C / C++ / Java) vs the Python port, CPU
         env:
           PYTHONPATH: python/src
         run: |
           set -o pipefail
-          {
-            /tmp/lite/bin/python tools/word_parity/c_words_check.py --label "[cpu]" --extra /tmp/word-pages \
-              --limit-det 120 --param Global.model_root_dir=/tmp/models-lite
-            /tmp/lite/bin/python tools/word_parity/c_words_check.py --label "[lite model]" --extra /tmp/word-pages \
-              --limit-det 120 --param Det.model_type=lite Rec.model_type=lite
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Lite model word boxes (word_results through the Python API)
-        env:
-          PYTHONPATH: python/src
-        run: |
-          /tmp/lite/bin/python tools/word_parity/eval_words.py parity/litemodel.json --extra /tmp/word-pages \
-            --limit-det 40 --limit-rec 40 --param Det.model_type=lite Rec.model_type=lite
-          /tmp/lite/bin/python tools/word_parity/check_words_sane.py parity/litemodel.json | tee -a "$GITHUB_STEP_SUMMARY"
+          /tmp/lite/bin/python tools/word_parity/c_words_check.py --label "[cpu]" --extra /tmp/word-pages \
+            --limit-det 120 --param Global.model_root_dir=/tmp/models-lite | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()

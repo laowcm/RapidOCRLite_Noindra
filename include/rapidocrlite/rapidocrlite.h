@@ -74,12 +74,13 @@ typedef struct rpocr_options {
      overrides this field. Appended field: callers built against an older
      header pass a smaller struct_size and get 0. */
   int rec_fast_mode;
-  /* RPOCR_MODEL_*. AUTO (0, default): det_model naming a folder that holds
-     meta.json selects the lite (Indra) model, anything else the PP-OCR models
-     (previous behavior). RPOCR_MODEL_LITE: det_model must be a lite folder;
-     rec_model and dictionary may be NULL. RPOCR_MODEL_PPOCR: det_model and
-     rec_model must be ONNX files. Appended field: callers built against an
-     older header pass a smaller struct_size and get AUTO. */
+  /* RPOCR_MODEL_*. AUTO (0, default) and RPOCR_MODEL_PPOCR (1) load the
+     PP-OCR models; det_model and rec_model must be ONNX files.
+     RPOCR_MODEL_LITE (2) is reserved: the Indra lite model and its weights
+     were removed from this fork, so rpocr_create returns
+     RPOCR_ERR_UNSUPPORTED for it and for a det_model directory containing
+     meta.json. Appended field: callers built against an older header pass a
+     smaller struct_size and get AUTO. */
   int model_type;
   /* Appended (5.0.0a14): text-line orientation classification (0/180), the
      rapidocr main Global.use_cls step between detection and recognition.
@@ -91,8 +92,8 @@ typedef struct rpocr_options {
      smaller struct_size and get use_cls = 0 (previous behavior). The
      PPOCR_USE_CLS environment variable (0/1) overrides use_cls and
      PPOCR_CLS_MODEL supplies cls_model when it is NULL. Only the CPU and
-     hybrid backends classify; the GPU-only / Metal graphs and the lite model
-     leave lines unclassified. */
+     hybrid backends classify; the GPU-only / Metal graphs leave lines
+     unclassified. */
   int use_cls;
   float cls_thresh;        /* rotate when label "180" scores above it (0.9) */
   int cls_batch_size;      /* 6 */
@@ -218,8 +219,8 @@ RPOCR_API int rpocr_result_cls(const rpocr_result* result, size_t index, int* la
    rec_max_wh_ratio the batch's max_wh_ratio, so main's
    line_txt_len = rec_steps * crop_width / crop_height / rec_max_wh_ratio.
    rec_steps == 0 when the path that produced the result does not record it
-   (strict GPU-only Vulkan / Metal device graphs, the lite model, detection
-   only). The arrays are owned by the result (rpocr_result_free). */
+   (strict GPU-only Vulkan / Metal device graphs, detection only). The arrays
+   are owned by the result (rpocr_result_free). */
 typedef struct rpocr_line_chars {
   int rec_steps;
   int crop_width;

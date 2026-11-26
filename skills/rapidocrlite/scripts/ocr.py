@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp", ".gif", ".jfif", ".ppm", ".pgm"}
-MODEL_TYPES = ("tiny", "small", "medium", "lite")
+MODEL_TYPES = ("tiny", "small", "medium")
 BACKENDS = ("cpu", "hybrid", "vulkan", "metal")
 
 
@@ -37,7 +37,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
                    help="json (default): lines with text/score/box; text: plain text; markdown: layout-aware text")
     p.add_argument("--text", action="store_const", dest="format", const="text", help="same as --format text")
     p.add_argument("--model-type", choices=MODEL_TYPES, default=None,
-                   help="PP-OCRv6 tiny / small (default) / medium, or lite (bundled Indra OCR)")
+                   help="PP-OCRv6 tiny / small (default) / medium")
     p.add_argument("--lang", default=None, help="Det/Rec lang_type (default ch: the multilingual PP-OCRv6 model)")
     p.add_argument("--text-score", type=float, default=None, help="drop lines below this score (default 0.5)")
     p.add_argument("--no-cls", action="store_true", help="skip the 0/180 text-line orientation classifier")

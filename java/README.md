@@ -20,17 +20,13 @@
 # 打印引擎 CPU 信息（验证原生库能加载）
 java -jar rapidocrlite-java-5.0.0a16.jar --cpu
 
-# Indra lite 模型（传包含 meta.json 的模型目录）
-java -Dsun.stdout.encoding=UTF-8 -jar rapidocrlite-java-5.0.0a16.jar \
-    --lite models/lite poster.jpg
-
 # PP-OCRv6 模型（det/rec onnx + 字典）
 java -jar rapidocrlite-java-5.0.0a16.jar \
     --ppocr PP-OCRv6_det_small.onnx PP-OCRv6_rec_small.onnx ppocrv6_dict.txt doc.jpg
 
 # 网络图片（http/https URL 直接下载识别）
 java -jar rapidocrlite-java-5.0.0a16.jar \
-    --lite models/lite https://example.com/poster.jpg
+    --ppocr PP-OCRv6_det_small.onnx PP-OCRv6_rec_small.onnx ppocrv6_dict.txt https://example.com/poster.jpg
 ```
 
 > JDK 17 中文输出加 `-Dsun.stdout.encoding=UTF-8`（JDK 18+ 为 `-Dstdout.encoding=UTF-8`）。
@@ -52,22 +48,11 @@ try (RapidOcr ocr = RapidOcr.forPPOCR(
     }
 }
 
-// Indra lite
-try (RapidOcr ocr = RapidOcr.forLite("models/lite")) {
-    List<TextLine> lines = ocr.recognize(
-            new URL("https://example.com/doc.jpg"));   // 也支持本地 Path
-    for (TextLine line : lines) {
-        float[] topLeft = line.box()[0];               // TL, TR, BR, BL 四点
-        System.out.println(line.confidence() + " " + line.text()
-                + " @" + topLeft[0] + "," + topLeft[1]);
-    }
-}
-
 // 批量（一次调用识别多张，结果按输入顺序返回）
 List<List<TextLine>> pages = ocr.recognizeBatch(List.of(img1, img2));
 
 // PPM 走 SDK 自带的 rpocr_load_ppm（无损回归测试用）
-List<TextLine> lines = ocr.recognizePpm("tests/lite_crop.ppm");
+List<TextLine> lines = ocr.recognizePpm("tests/data/model_type.ppm");
 
 // 单词框 / 单字框（与 rapidocr main 的 return_word_box / return_single_char_box 相同）
 for (TextLine line : ocr.recognize(Path.of("poster.jpg"))) {
@@ -86,8 +71,9 @@ RapidOcr.lastError();    // 最近一次引擎错误
 
 | 类 / 方法 | 说明 |
 |---|---|
-| `RapidOcr.forPPOCR(det, rec, dict)` / `forLite(dir)` | 创建引擎；失败抛 `IllegalStateException`（含 `rpocr_last_error()`） |
-| `RapidOcr.forPPOCR(..., OcrOptions)` / `forLite(dir, OcrOptions)` | 带调参创建 |
+| `RapidOcr.forPPOCR(det, rec, dict)` | 创建 PP-OCRv6 引擎；失败抛 `IllegalStateException`（含 `rpocr_last_error()`） |
+| `RapidOcr.forPPOCR(..., OcrOptions)` | 带调参创建 |
+| `RapidOcr.forLite(dir[, OcrOptions])` | 保留入口：Indra lite 已移除，调用即抛错 |
 | `recognize(BufferedImage)` / `(Path)` / `(URL)` | 单张识别；内部转 **packed RGB**（契约见下） |
 | `recognizePpm(path)` | 经 SDK `rpocr_load_ppm` 识别 P6 PPM |
 | `recognizeBatch(List<BufferedImage>)` | `rpocr_recognize_batch`，顺序保持 |
@@ -237,18 +223,16 @@ arm64 Linux runner 对公开仓库免费。
 **Linux loongarch64——仅 QEMU 用户模式模拟器验证（无真机测试、无性能数据）：**
 
 CI job `java linux-loongarch64 (cross + QEMU)` 用 zig（`-target loongarch64-linux-gnu`）
-交叉编译 JNI 库，同一个 jar 先在 x86_64 runner 上识别 `docs/lite_examples/images/ch_en_num.jpg`
+交叉编译 JNI 库，同一个 jar 先在 x86_64 runner 上识别 `python/tests/data/ch_en_num.jpg`
 （PP-OCRv6 tiny 模型），再在 QEMU loong64（`ghcr.io/loong64/debian`，按 digest 固定，
 Debian `openjdk-21-jre-headless`）中识别同一张图：`isa=lasx`，15 行文本、置信度与坐标
 与 x86_64 输出逐行一致。
 
 ## 注意事项
 
-- **模型需自备**：SDK 不含模型。PP-OCRv6 从 ModelScope `RapidAI/RapidOCR` 下载；
-  Indra lite 模型在官方 sdist（`rapidocrlite-5.0.0a16.tar.gz`）的
-  `python/src/rapidocr/models/lite/` 内（约 18 MB）。
-- **lite 模型许可证为 modified OpenRAIL-M**（非 Apache-2.0）：营收/资金超 2000 万美元
-  或用于竞争产品时受限，商用前请读 `models/lite/LICENSE`。
+- **模型需自备**：SDK 不含模型。PP-OCRv6 从 ModelScope `RapidAI/RapidOCR` 下载。
+- **Indra lite 模型已移除**：本 fork 不再包含其权重、流水线与许可证；`forLite()` 会抛出
+  “不支持该模型”的错误，请改用 PP-OCRv6。
 - 本绑定代码按 Apache-2.0 发布，与上游仓库一致。
 - 引擎默认 CPU 后端；GPU 后端（Vulkan）需对应 SDK 构建，官方 CPU SDK 仅含 CPU 内核。
 - Linux 引擎库要求 glibc ≥ 2.14 时代（`GLIBC_2.16` 封顶）；JNI 库不引入更高要求。

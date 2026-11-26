@@ -1,4 +1,3 @@
-#include "indra/lite_pipeline.hpp"
 #include "rapidocrlite/rapidocrlite.hpp"
 #include "np_argsort.hpp"
 
@@ -18,6 +17,7 @@
 #include <cstring>
 #include <condition_variable>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -41,6 +41,12 @@ namespace {
 using detail::Tensor;
 
 [[noreturn]] void Fail(const std::string& msg) { throw std::runtime_error("ppocr: " + msg); }
+
+bool IsLiteModelDir(const std::string& dir) {
+  if (dir.empty()) return false;
+  std::error_code ec;
+  return std::filesystem::is_regular_file(std::filesystem::path(dir) / "meta.json", ec);
+}
 
 // The Vulkan queue and its command buffers are process-wide. Public GPU
 // calls from several handles must not record that queue at the same time.
@@ -1168,9 +1174,6 @@ struct OCR::Impl {
   bool cls_default{};
   OCR::RecOrderFn rec_order;
   void LoadClassifier(const Options& o);
-  // Indra lite pipeline (det_model is a lite folder); det / rec stay empty.
-  std::shared_ptr<indra::LiteEngine> lite;
-  Impl(std::shared_ptr<indra::LiteEngine> l, Options o) : opt(o), lite(std::move(l)) {}
   Impl(const std::string& d, const std::string& r, Options o)
       : det(d, o.backend), rec(r, o.backend), opt(o) {
     // Re-uploading both models' weights between every detector/recognizer
@@ -1789,19 +1792,8 @@ bool MetalAvailable() {
   return detail::MetalBackendBuilt() && detail::MetalDeviceAvailable();
 }
 OCR::OCR(const std::string& det_model,const std::string& rec_model,std::string dictionary_path,Options options) {
-  const bool lite_dir = indra::LiteEngine::IsLiteDir(det_model);
-  if (options.model_type == ModelType::lite && !lite_dir)
-    Fail("model_type=lite needs det_model to be a lite model folder containing meta.json");
-  if (options.model_type == ModelType::ppocr && lite_dir)
-    Fail("model_type=ppocr, but det_model is a lite model folder (meta.json)");
-  if (lite_dir) {  // model type "lite": rec_model / dictionary unused
-    const int hw = static_cast<int>(std::thread::hardware_concurrency());
-    const int threads = std::max(1, hw > 0 ? std::min(options.rec_parallelism, hw) : options.rec_parallelism);
-    options.backend = Backend::cpu_only;
-    impl_ = std::make_unique<Impl>(std::make_shared<indra::LiteEngine>(det_model, threads), options);
-    impl_->backend_note = impl_->lite->Note();
-    return;
-  }
+  if (options.model_type == ModelType::lite || IsLiteModelDir(det_model))
+    Fail("lite (Indra) model support was removed from this fork; use PP-OCRv6 ONNX models");
   if (options.vulkan_device_index >= 0)
     detail::RequestVulkanDeviceIndex(options.vulkan_device_index);
   if (options.backend == Backend::metal) {
@@ -1862,7 +1854,6 @@ void OCR::SetDetectionThresholds(float det_threshold, float det_box_threshold,
       !(det_unclip_ratio > 0.F)) {
     Fail("detection thresholds out of range");
   }
-  if (impl_->lite) return;  // Indra's line decoder has fixed thresholds
   std::lock_guard lock(impl_->recognize_mutex);
   impl_->opt.det_threshold = det_threshold;
   impl_->opt.det_box_threshold = det_box_threshold;
@@ -2318,51 +2309,10 @@ std::vector<Result> OCR::Run(const Image& image, bool use_det, bool use_rec) con
   return Run(image, use_det, use_rec, impl_->cls_default);
 }
 
-namespace {
-std::vector<Result> LiteResults(const std::vector<indra::LiteLine>& lines) {
-  std::vector<Result> out;
-  out.reserve(lines.size());
-  for (const auto& l : lines) {
-    Result r;
-    r.text = l.text;
-    r.confidence = l.conf;
-    const int x0 = static_cast<int>(std::lround(l.x0)), y0 = static_cast<int>(std::lround(l.y0));
-    const int x1 = static_cast<int>(std::lround(l.x1)), y1 = static_cast<int>(std::lround(l.y1));
-    r.bbox = {x0, y0, x1 - x0, y1 - y0};
-    r.box = {{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}};
-    // return_word_box: the line box is the crop; one CTC step per `step`
-    // of its width, so main's line_txt_len equals rec_steps.
-    if (!l.char_x.empty() && l.step > 0.F && x1 > x0 && y1 > y0) {
-      r.crop_width = x1 - x0;
-      r.crop_height = y1 - y0;
-      // main treats h / w >= 1.5 as vertical text (crop turned 90 degrees).
-      if (r.crop_height * 1.0 / r.crop_width >= 1.5) std::swap(r.crop_width, r.crop_height);
-      r.rec_steps = std::max(1, static_cast<int>(std::lround(1.0 / l.step)));
-      r.rec_max_wh_ratio = r.crop_width / static_cast<double>(r.crop_height);
-      for (std::size_t k = 0; k < l.char_x.size(); ++k) {
-        r.char_cols.push_back(std::clamp(static_cast<int>(std::floor(l.char_x[k] * r.rec_steps)), 0,
-                                         r.rec_steps - 1));
-        r.char_probs.push_back(l.char_probs[k]);
-        // one CTC step per character at most (main's selection is a set)
-        if (k > 0 && r.char_cols[k] <= r.char_cols[k - 1]) r.char_cols[k] = r.char_cols[k - 1] + 1;
-      }
-      r.rec_steps = std::max(r.rec_steps, r.char_cols.back() + 1);
-    }
-    out.push_back(std::move(r));
-  }
-  return out;
-}
-}  // namespace
-
 std::vector<Result> OCR::Run(const Image& image, bool use_det, bool use_rec,
                              bool use_cls) const {
-  if (!use_det && !use_rec && !(use_cls && !impl_->lite))
+  if (!use_det && !use_rec && !use_cls)
     Fail("use_det and use_rec cannot both be false");
-  if (impl_->lite) {
-    if (image.empty()) Fail("empty image");
-    return LiteResults(impl_->lite->Run(image.rgb.data(), image.width, image.height,
-                                        (use_det ? 1 : 0) | (use_rec ? 2 : 0)));
-  }
   if (!use_det && !use_rec) {
     // Classification only (rapidocr main use_det=False, use_rec=False,
     // use_cls=True): the whole image is one line.
@@ -2597,10 +2547,6 @@ std::vector<std::vector<Result>> OCR::RecognizeBatch(
     const std::vector<Image>& images) const {
   std::vector<std::vector<Result>> output(images.size());
   if (images.empty()) return output;
-  if (impl_->lite) {
-    for (std::size_t i = 0; i < images.size(); ++i) output[i] = Run(images[i], true, true);
-    return output;
-  }
   // Metal / Vulkan GPU-only: the same exact front end as Run (see DetectGpuExactInput), page by page.
   if (impl_->opt.backend == Backend::gpu_only &&
       (impl_->metal ? !MetalDeviceFrontEnd() : !VulkanDeviceFrontEnd())) {

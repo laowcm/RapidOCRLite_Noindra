@@ -49,9 +49,6 @@ cd "$ROOT"
 PPOCR_CHECK_ISAS=lasx,lsx,scalar PPOCR_CHECK_REPS=0 PPOCR_CHECK_TEXTS_ONLY=1 \
   python3 python/tests/ci_wheel_check.py 2>&1 | grep -v '^timing'
 
-# model_type="lite" on the README samples: texts + boxes against the baselines.
-PPOCR_FORCE_ISA=lasx LITE_REPS=0 python3 python/tests/ci_lite_examples_check.py
-
 python3 -m rapidocr python/tests/data/hello.png --model-type tiny \
   --det ci-models/PP-OCRv6_det_tiny.onnx --rec ci-models/PP-OCRv6_rec_tiny.onnx \
   --dict ci-models/ppocrv6_tiny_dict.txt | tee /tmp/rapidocr-cli.txt

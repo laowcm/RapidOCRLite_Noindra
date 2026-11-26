@@ -1,4 +1,4 @@
-"""Public Python API must match the original RapidOCRLite (only the 'lite' model_type value is new)."""
+"""Public Python API must match the original RapidOCRLite."""
 import json, os, subprocess, sys
 from pathlib import Path
 

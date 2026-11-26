@@ -11,7 +11,8 @@ package ai.rapidocr.lite;
  *         .detLimitSideLen(960)
  *         .recParallelism(4)
  *         .build();
- * RapidOcr ocr = RapidOcr.forLite("models/lite", opts);
+ * RapidOcr ocr = RapidOcr.forPPOCR("models/det.onnx", "models/rec.onnx",
+ *         "models/dict.txt", opts);
  * }</pre>
  */
 public final class OcrOptions {
@@ -159,8 +160,8 @@ public final class OcrOptions {
         /**
          * Text-line orientation classification (0/180) between detection and
          * recognition, on by default as in rapidocr main. It runs only with a
-         * classifier model ({@link #clsModel(String)} or PPOCR_CLS_MODEL); the
-         * lite model ignores it. PPOCR_USE_CLS=0/1 overrides it.
+         * classifier model ({@link #clsModel(String)} or PPOCR_CLS_MODEL).
+         * PPOCR_USE_CLS=0/1 overrides it.
          */
         public Builder useCls(boolean v) {
             this.useCls = v;

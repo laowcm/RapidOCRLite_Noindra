@@ -50,7 +50,7 @@ struct Result {
   bool rotated_180 = false;
   // Per-character CTC data for word / character boxes (rapidocr main
   // return_word_box), filled by every recognition path (CPU, hybrid,
-  // Metal, strict Vulkan GPU-only, lite model; see docs/API.md);
+  // Metal, strict Vulkan GPU-only; see docs/API.md);
   // rec_steps == 0 when not recorded. char_cols[k] is the CTC time step that emitted the
   // k-th decoded character and char_probs[k] its max softmax probability.
   // rec_steps is the recognizer output length of the line's batch,
@@ -130,8 +130,8 @@ struct CpuInfo {
 
 [[nodiscard]] RPOCR_API CpuInfo QueryCpuInfo();
 
-// Which model family OCR() loads. auto_detect: det_model naming a folder with
-// meta.json selects the lite (Indra) model, anything else PP-OCR.
+// Which model family OCR() loads. auto_detect and ppocr both load PP-OCR;
+// lite is reserved and rejected because the Indra lite model was removed.
 enum class ModelType { auto_detect = 0, ppocr = 1, lite = 2 };
 
 struct Options {
@@ -215,8 +215,9 @@ struct Options {
   // Vulkan device. The choice is process-wide and is read on the first
   // Vulkan initialization.
   int vulkan_device_index = -1;
-  // Appended: model family (see ModelType). lite: det_model is the lite folder,
-  // rec_model / dictionary are ignored; rec_parallelism sets its thread count.
+  // Appended: model family (see ModelType). auto_detect and ppocr load the
+  // PP-OCR models; lite is reserved and throws because the Indra lite model
+  // and its weights were removed from this fork.
   ModelType model_type = ModelType::auto_detect;
   // Text-line orientation classification (0/180), rapidocr main Global.use_cls.
   // On by default; it runs only when cls_model names a classifier ONNX file
@@ -224,7 +225,7 @@ struct Options {
   // The PPOCR_USE_CLS environment variable (0/1) overrides use_cls and
   // PPOCR_CLS_MODEL supplies cls_model when it is empty. The classifier runs
   // on the CPU crops of the cpu_only and hybrid paths; the gpu_only / Metal
-  // graphs and the lite (Indra) model do not classify (cls_label stays -1).
+  // graphs do not classify (cls_label stays -1).
   bool use_cls = true;
   std::string cls_model;
   // rapidocr main Cls defaults (PP-OCRv4 = ch_ppocr_mobile_v2.0_cls_mobile):
